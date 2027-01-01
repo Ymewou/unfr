@@ -3,7 +3,7 @@ extends Node
 ## на экране появится понятная причина вместо чёрного экрана.
 
 const SCRIPTS := [
-	"art_data.gd", "art.gd", "ui_kit.gd", "rooms.gd", "npcs.gd", "story.gd", "loc_data.gd", "loc.gd", "bosses.gd", "dialog.gd",
+	"art_data.gd", "art.gd", "ui_kit.gd", "rooms.gd", "npcs.gd", "story.gd", "loc_data.gd", "loc.gd", "backup.gd", "bosses.gd", "dialog.gd",
 	"touch_controls.gd", "heart_break.gd", "slot_picker.gd", "tutorial.gd", "title.gd", "world.gd", "battle.gd", "game.gd",
 	"sfx_data.gd", "music_data.gd",
 ]

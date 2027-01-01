@@ -10,6 +10,7 @@ const ROWS := [
 	{"k": "sfx", "t": "Звуки", "type": "bool", "h": "Звуки меню, боя и диалогов."},
 	{"k": "touch_alpha", "t": "Кнопки на экране", "type": "choice", "h": "Яркость экранных кнопок."},
 	{"k": "save_new", "t": "Сохранять новые игры", "type": "bool", "h": "Выкл: новая игра не займёт слот и не сохранится."},
+	{"k": "", "t": "Копия (для тестеров)", "type": "page", "h": "Сохранить весь прогресс в файл и вернуть его."},
 	{"k": "", "t": "Назад", "type": "back", "h": ""},
 ]
 const CHOICES := ["Тусклые", "Обычные", "Яркие"]
@@ -33,6 +34,11 @@ var popup_sel: int = 0
 var set_sel: int = 0
 # тренировка
 var sel_tr: int = 0
+# копия прогресса
+var sel_bk: int = 0
+var bk_msg: String = ""
+var bk_ask: bool = false
+const BK_ROWS := ["Скачать копию на телефон", "Вставить копию из файла", "Скопировать копию текстом", "Вставить копию из буфера", "Назад"]
 var TRAIN_BOSSES: Array = Bosses.training_list()
 var tr_top: int = 0
 
@@ -96,6 +102,8 @@ func _process(delta: float) -> void:
 				_input_slots()
 			"settings":
 				_input_settings()
+			"backup":
+				_input_backup()
 	queue_redraw()
 
 
@@ -151,6 +159,71 @@ func _draw_training(f: Font) -> void:
 	if top + vis < labels.size():
 		UIKit.diamond(self, Vector2(160, 162), 2.5, ROSE_LIGHT)
 	draw_string(f, Vector2(0, 166), Loc.t(str("Z — начать     X — назад")), HORIZONTAL_ALIGNMENT_CENTER, 320.0, 7, Color(0.85, 0.7, 0.78))
+
+
+func _input_backup() -> void:
+	if _pressed("up") or _pressed("down"):
+		sel_bk = posmod(sel_bk + (1 if _pressed("down") else -1), BK_ROWS.size())
+		bk_ask = false
+		Game.sfx("move")
+		return
+	if _pressed("cancel"):
+		Game.sfx("back")
+		screen = "settings"
+		return
+	if not _pressed("confirm"):
+		return
+	Game.sfx("select")
+	match sel_bk:
+		0:
+			var fname: String = Backup.save_file()
+			if fname == "":
+				bk_msg = Loc.t("Не получилось. Разреши доступ к файлам и нажми ещё раз.")
+			else:
+				bk_msg = Loc.t("Сохранено в «Загрузки»:") + "\n" + fname
+				Game.sfx("heal")
+		1, 3:
+			# восстановление заменяет слоты, поэтому просим подтвердить вторым нажатием
+			if not bk_ask:
+				bk_ask = true
+				bk_msg = Loc.t("Слоты из копии заменят текущие. Нажми Z ещё раз.")
+				return
+			bk_ask = false
+			var text: String = ""
+			if sel_bk == 3:
+				text = DisplayServer.clipboard_get()
+			else:
+				var path: String = Backup.find_latest()
+				if path != "":
+					text = FileAccess.get_file_as_string(path)
+				if text == "":
+					OS.request_permissions()
+					bk_msg = Loc.t("Копия не найдена. Разреши «доступ ко всем файлам» и повтори.")
+					return
+			var n: int = Backup.apply(text)
+			if n < 0:
+				bk_msg = Loc.t("Это не копия UNFR.")
+			else:
+				bk_msg = Loc.t("Готово! Восстановлено слотов: %d") % n
+				_rebuild_opts()
+				Game.sfx("heal")
+		2:
+			DisplayServer.clipboard_set(Backup.collect())
+			bk_msg = Loc.t("Скопировано. Вставь в заметки и сохрани.")
+		_:
+			screen = "settings"
+
+
+func _draw_backup(f: Font) -> void:
+	UIKit.frame(self, Rect2(24, 12, 272, 156))
+	draw_string(f, Vector2(0, 30), Loc.t("КОПИЯ ПРОГРЕССА"), HORIZONTAL_ALIGNMENT_CENTER, 320.0, 11, ROSE_LIGHT)
+	UIKit.rule(self, 96.0, 224.0, 35.0)
+	for i in BK_ROWS.size():
+		var r := Rect2(40, 40 + i * 18, 240, 16)
+		var on: bool = i == sel_bk
+		UIKit.plate(self, r, on, 1.0, t)
+		draw_string(f, Vector2(r.position.x, r.position.y + 11.0), Loc.t(str(BK_ROWS[i])), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 9, ROSE_LIGHT if on else Color.WHITE)
+	draw_multiline_string(f, Vector2(34, 141), bk_msg, HORIZONTAL_ALIGNMENT_CENTER, 252.0, 7, 3, Color(1.0, 0.85, 0.9))
 
 
 func _input_main() -> void:
@@ -296,6 +369,13 @@ func _input_settings() -> void:
 	var ok: bool = _pressed("confirm")
 	var changed: bool = false
 	match typ:
+		"page":
+			if ok:
+				screen = "backup"
+				sel_bk = 0
+				bk_msg = ""
+				bk_ask = false
+				Game.sfx("open")
 		"lang":
 			if dx != 0 or ok:
 				Game.settings[k] = "ru" if str(Game.settings[k]) == "en" else "en"
@@ -347,6 +427,8 @@ func _draw() -> void:
 		draw_rect(view, Color(0, 0, 0, 0.55))
 		if screen == "slots":
 			_draw_slots(f)
+		elif screen == "backup":
+			_draw_backup(f)
 		elif screen == "training":
 			_draw_training(f)
 		else:
@@ -426,7 +508,7 @@ func _draw_main(f: Font) -> void:
 func _draw_footer(f: Font) -> void:
 	UIKit.rule(self, 64.0, 116.0, 174.0)
 	UIKit.rule(self, 204.0, 256.0, 174.0)
-	draw_string(f, Vector2(0, 177), Loc.t(str("v0.5  •  MIT  •  Ymewou")), HORIZONTAL_ALIGNMENT_CENTER, 320.0, 8, Color(0.95, 0.7, 0.8, 0.9))
+	draw_string(f, Vector2(0, 177), Loc.t(str("v0.6  •  MIT  •  Ymewou")), HORIZONTAL_ALIGNMENT_CENTER, 320.0, 8, Color(0.95, 0.7, 0.8, 0.9))
 
 
 func _draw_slots(f: Font) -> void:
@@ -496,9 +578,9 @@ func _draw_settings(f: Font) -> void:
 	UIKit.rule(self, 112.0, 208.0, 35.0)
 	for i in ROWS.size():
 		var row: Dictionary = ROWS[i]
-		var y: float = 50.0 + i * 15.0
+		var y: float = 48.0 + i * 13.5
 		var on: bool = i == set_sel
-		var r := Rect2(36, y - 11.0, 248, 14)
+		var r := Rect2(36, y - 10.0, 248, 13)
 		UIKit.plate(self, r, on, 1.0, t)
 		var tc := Color.WHITE if on else Color(0.85, 0.78, 0.82)
 		if str(row["type"]) == "back":

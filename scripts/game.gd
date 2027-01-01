@@ -65,6 +65,7 @@ var revive_pending: bool = false
 
 
 func _ready() -> void:
+	Engine.max_fps = 60  # меньше нагрев и расход батареи на экранах 90/120 Гц
 	# 1. Самое важное: ввод, сцена и экранные кнопки.
 	_setup_inputs()
 	_setup_theme()
@@ -681,13 +682,16 @@ func save_game(r: String, p: Vector2) -> bool:
 
 ## Сохраняет прямо сейчас (вызывается при сворачивании и закрытии приложения).
 func autosave_now() -> void:
-	if training or slot < 0:
+	# не во время боя и катсцен: иначе сохранится половина события и HP посреди схватки
+	if training or slot < 0 or busy:
 		return
 	if current is World:
 		save_game(room, (current as World).pos)
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_on_back()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		autosave_now()
 
@@ -733,3 +737,15 @@ func _migrate_old_save() -> void:
 		if out != null:
 			out.store_string(JSON.stringify(d))
 	DirAccess.remove_absolute(OLD_SAVE_PATH)
+
+
+## Кнопка «назад» Android: не закрывает игру посреди прохождения.
+func _on_back() -> void:
+	var at_title: bool = current is Title and str(current.get("screen")) == "main"
+	if at_title:
+		get_tree().quit()
+		return
+	var action: String = "menu" if (current is World and not busy) else "cancel"
+	Input.action_press(action)
+	await get_tree().create_timer(0.08).timeout
+	Input.action_release(action)

@@ -7,7 +7,20 @@ extends RefCounted
 ## lines (реплики в «облачке»), patterns (атаки по кругу), acts (действия), mercy_need (0 — пощады нет),
 ## script_turns (>0 — бой обрывается сценой после N ходов), spare_lines, kill_lines.
 
+## Любой босс получает поблажку: меньше HP, защиты и урона, чуть медленнее атаки.
+## Новые боссы смягчаются автоматически.
 static func get_boss(id: String) -> Dictionary:
+	var d: Dictionary = _raw_boss(id).duplicate(true)
+	if id == "dummy":
+		return d
+	d["hp"] = int(int(d["hp"]) * 0.72)
+	d["def"] = maxi(0, int(d["def"]) - 1)
+	d["dmg"] = maxi(2, int(round(int(d["dmg"]) * 0.75)))
+	d["speed"] = minf(float(d.get("speed", 1.0)), 0.85)
+	return d
+
+
+static func _raw_boss(id: String) -> Dictionary:
 	if Story.BOSSES.has(id):
 		return (Story.BOSSES[id] as Dictionary).duplicate(true)
 	match id:
